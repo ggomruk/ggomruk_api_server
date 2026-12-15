@@ -1,4 +1,4 @@
-import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, Logger, Inject, forwardRef, HttpStatus } from '@nestjs/common';
 import { BacktestSchemaRepository } from './backtest.repository';
 import { BacktestDocument } from './schemas/backtest.schema';
 import { IBacktestParams } from './schemas/backtestParams.schema';
@@ -145,10 +145,24 @@ export class BacktestService {
       );
       this.logger.log(`Saved backtest ${backtestId} to database`);
     } catch (error) {
-      this.logger.error(`Failed to save backtest data: ${backtestId}`);
+      this.logger.error(
+        `Failed to save backtest data: ${backtestId}: ${error?.message}`,
+      );
+      if (error?.name === 'ValidationError') {
+        throw new BacktestException(
+          BacktestExceptionCode.INVALID_INTPUT_PARAMETER,
+          `Invalid backtest parameters: ${error.message}`,
+        );
+      }
+      if (error?.code === 11000) {
+        throw new BacktestException(
+          BacktestExceptionCode.DUPLICATE_UID,
+          'Duplicate backtest exists',
+        );
+      }
       throw new BacktestException(
-        BacktestExceptionCode.DUPLICATE_UID,
-        'Duplicate backtest exists',
+        BacktestExceptionCode.SERVER_EXCEPTION,
+        'Failed to save backtest',
       );
     }
 

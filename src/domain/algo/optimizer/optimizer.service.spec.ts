@@ -162,5 +162,30 @@ describe('OptimizerService', () => {
       expect(result.comparison[0].metrics.total_return).toBeCloseTo(10);
       expect(result.comparison[0].metrics.win_rate).toBeCloseTo(60);
     });
+
+    it('ranks the smaller max drawdown as best', async () => {
+      mockBacktestService.getBacktestById.mockImplementation(async (id) => ({
+        _id: id,
+        backtestParams: {},
+        result: { resultId: `res-${id}` },
+      }));
+      mockBacktestService.getBacktestDetailedResult.mockImplementation(
+        async (resultId) => ({
+          result: {
+            levered_performance: { cstrategy: 1 },
+            // bt-deep lost 90% from peak, bt-shallow 40%
+            performance: {
+              max_drawdown: resultId === 'res-bt-deep' ? -0.9 : -0.4,
+            },
+          },
+        }),
+      );
+
+      const result = await service.compareStrategies({
+        backtestIds: ['bt-deep', 'bt-shallow'],
+        metrics: ['max_drawdown'],
+      } as any);
+      expect(result.summary.bestOverall.backtestId).toBe('bt-shallow');
+    });
   });
 });

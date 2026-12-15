@@ -324,7 +324,8 @@ export class OptimizerService implements OnModuleInit {
       let totalScore = 0;
       metrics.forEach((metric) => {
         const value = bt.metrics[metric] || 0;
-        totalScore += value;
+        // max_drawdown is a positive loss magnitude, so a larger value is worse.
+        totalScore += metric === 'max_drawdown' ? -value : value;
       });
       return {
         ...bt,
