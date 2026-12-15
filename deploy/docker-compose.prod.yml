@@ -68,4 +68,5 @@ volumes:
 
 networks:
   stratyix_internal:
+    name: stratyix_internal
     driver: bridge
