@@ -56,8 +56,13 @@ export class WhaleAlertService implements OnModuleInit {
   private readonly MIN_INTERVAL_MS = 6000; // 10 req/min = 1 req per 6 seconds
   private readonly BASE_URL = 'https://api.whale-alert.io/v1';
 
-  // Minimum USD threshold for tracking (to stay within rate limits)
-  private readonly MIN_USD_THRESHOLD = 500000; 
+  // Minimum USD threshold for tracking (to stay within rate limits),
+  // configured via MIN_TRANSACTION_USD (onchain.minTransactionUsd)
+  private get MIN_USD_THRESHOLD(): number {
+    return (
+      this.configService.get<number>('onchain.minTransactionUsd') ?? 500000
+    );
+  }
 
   constructor(private readonly configService: ConfigService) {}
 

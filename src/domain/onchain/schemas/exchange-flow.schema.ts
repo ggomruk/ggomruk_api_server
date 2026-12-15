@@ -56,3 +56,9 @@ ExchangeFlowSchema.index(
 );
 ExchangeFlowSchema.index({ timestamp: -1 });
 ExchangeFlowSchema.index({ netFlowUsd: -1 });
+
+// TTL index: keep 90 days of hourly data (matches the former data server)
+ExchangeFlowSchema.index(
+  { createdAt: 1 },
+  { expireAfterSeconds: 90 * 24 * 60 * 60 },
+);

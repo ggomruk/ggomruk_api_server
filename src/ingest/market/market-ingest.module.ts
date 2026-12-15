@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
-import { MarketSchema } from './market.schema';
+import { MarketSchema } from 'src/domain/market/schemas/market.schema';
 import { BinanceWebsocketService } from './websocket/binance.service';
 import { ConfigService } from '@nestjs/config';
 import { MarketDataRepository } from './market.repository';
