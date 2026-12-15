@@ -72,4 +72,30 @@ describe('StocksProxyService.forward', () => {
       data: { error: 'stock_service_unavailable' },
     });
   });
+
+  it('maps timeout (ECONNABORTED) to 502', async () => {
+    mocked.request.mockRejectedValue(
+      Object.assign(new Error('timeout of 30000ms exceeded'), {
+        code: 'ECONNABORTED',
+      }),
+    );
+    expect(await svc.forward('GET', 'u', 'u1')).toEqual({
+      status: 502,
+      data: { error: 'stock_service_unavailable' },
+    });
+  });
+
+  it('returns content-type and retry-after from upstream', async () => {
+    mocked.request.mockResolvedValue({
+      status: 429,
+      data: 'slow down',
+      headers: { 'content-type': 'text/plain', 'retry-after': '12' },
+    } as any);
+    expect(await svc.forward('GET', 'u', 'u1')).toEqual({
+      status: 429,
+      data: 'slow down',
+      contentType: 'text/plain',
+      retryAfter: '12',
+    });
+  });
 });

@@ -28,10 +28,28 @@ export function buildTargetUrl(baseUrl: string, originalUrl: string): string {
     } catch {
       throw new BadRequestException('Invalid stocks path');
     }
-    if (decoded === '.' || decoded === '..' || decoded.includes('\\')) {
+    if (decoded === '.' ||
+      decoded === '..' ||
+      decoded.includes('/') ||
+      decoded.includes('\\')) {
       throw new BadRequestException('Invalid stocks path');
     }
   }
 
-  return `${baseUrl.replace(/\/+$/, '')}/api/${rest}${query}`;
+  const base = baseUrl.replace(/\/+$/, '');
+  const target = `${base}/api/${rest}${query}`;
+  // Final guard: the resolved URL must stay under /api/ on the same origin.
+  let resolved: URL;
+  try {
+    resolved = new URL(target);
+  } catch {
+    throw new BadRequestException('Invalid stocks path');
+  }
+  if (
+    resolved.origin !== new URL(base).origin ||
+    !resolved.pathname.startsWith('/api/')
+  ) {
+    throw new BadRequestException('Invalid stocks path');
+  }
+  return target;
 }

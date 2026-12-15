@@ -6,6 +6,8 @@ import { IStockConfig } from '../../config/stock.config';
 export interface ProxyResult {
   status: number;
   data: unknown;
+  contentType?: string;
+  retryAfter?: string;
 }
 
 @Injectable()
@@ -43,7 +45,11 @@ export class StocksProxyService {
         maxRedirects: 0,
         validateStatus: () => true,
       });
-      return { status: res.status, data: res.data };
+      const h = res.headers ?? {};
+      const result: ProxyResult = { status: res.status, data: res.data };
+      if (h['content-type']) result.contentType = String(h['content-type']);
+      if (h['retry-after']) result.retryAfter = String(h['retry-after']);
+      return result;
     } catch (err) {
       this.logger.error(
         `Stock service request failed: ${(err as Error)?.message}`,

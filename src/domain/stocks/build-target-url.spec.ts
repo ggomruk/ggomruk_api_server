@@ -29,6 +29,9 @@ describe('buildTargetUrl', () => {
     '/api/v1/stocks/./a',
     '/api/v1/stocks/a%5c..%5cb',
     '/api/v1/stocks/%zz',
+    '/api/v1/stocks/%2e%2e%2f%2e%2e%2fadmin',
+    '/api/v1/stocks/a%2fb',
+    '/api/v1/stocks/a%5cb',
   ])('rejects traversal / malformed path %s with 400', (url) => {
     expect(() => buildTargetUrl(base, url)).toThrow(BadRequestException);
   });

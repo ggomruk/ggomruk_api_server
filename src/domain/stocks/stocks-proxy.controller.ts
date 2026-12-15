@@ -15,12 +15,20 @@ export class StocksProxyController {
     const method = req.method.toUpperCase();
     const body = BODY_METHODS.has(method) ? req.body : undefined;
     const userId = (req as any).user?.userId;
-    const { status, data } = await this.proxy.forward(
+    const { status, data, contentType, retryAfter } = await this.proxy.forward(
       method,
       targetUrl,
       userId,
       body,
     );
-    res.status(status).json(data);
+    if (retryAfter) res.setHeader('Retry-After', retryAfter);
+    const isJson = !contentType || /json/i.test(contentType);
+    if (isJson && data !== undefined && data !== '') {
+      res.status(status).json(data);
+    } else if (data === undefined || data === null || data === '') {
+      res.status(status).end();
+    } else {
+      res.status(status).type(contentType).send(data);
+    }
   }
 }
