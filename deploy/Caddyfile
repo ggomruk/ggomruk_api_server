@@ -1,0 +1,7 @@
+# TLS termination for the API. Caddy obtains and renews a Let's Encrypt
+# certificate for $API_DOMAIN automatically (DNS A record must point at this
+# box and ports 80/443 must be open). WebSocket upgrades (socket.io) are
+# proxied transparently and X-Forwarded-For is set for the API's trust proxy.
+{$API_DOMAIN} {
+	reverse_proxy api:3001
+}

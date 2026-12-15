@@ -7,6 +7,10 @@ Local idle reference (Docker Desktop, macOS, stack just started; not the Lightsa
 api 131 MiB, stock 150 MiB, analytics 143 MiB, mongodb 198 MiB, redis 5.6 MiB; total about 628 MiB.
 Stock is below the 300 MB edgartools-risk threshold, but fill in the Lightsail row below.
 
+Local idle reference with caddy and a fresh-volume 30-day ingest backfill (432k candles, ~2.5 min):
+api peaked at 100 MiB of 300 MiB, caddy about 31 MiB of 40 MiB (tight), mongodb 135-226 MiB, stock 155 MiB.
+Cap total is now 1750 MiB.
+
 Date measured: 
 Box: 
 
