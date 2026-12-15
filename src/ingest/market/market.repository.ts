@@ -63,8 +63,9 @@ export class MarketDataRepository {
       },
     }));
 
+    if (operations.length === 0) return;
     try {
-      await this.marketModel.bulkWrite(operations);
+      await this.marketModel.bulkWrite(operations, { ordered: false });
       this.logger.debug(
         `Data inserted/updated successfully (${data[0].symbol})`,
       );
@@ -73,6 +74,9 @@ export class MarketDataRepository {
         `Error inserting/updating data (${data[0].symbol}) => `,
         error,
       );
+      // Rethrow so a failed page aborts the backfill instead of leaving a gap
+      // that getLastKline-based resume would never see.
+      throw error;
     }
   }
 

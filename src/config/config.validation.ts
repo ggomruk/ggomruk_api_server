@@ -1,5 +1,13 @@
 import * as Joi from 'joi';
 
+/** INGEST_ENABLED parsed with the same Joi boolean rules as the env schema. */
+export function isIngestEnabled(
+  raw: string | undefined = process.env.INGEST_ENABLED,
+): boolean {
+  const { value, error } = Joi.boolean().default(true).validate(raw);
+  return error ? true : (value as boolean);
+}
+
 export default () =>
   Joi.object({
     APP_NAME: Joi.string().default('stratyix API Server'),
@@ -27,6 +35,8 @@ export default () =>
     JWT_REFRESH_SECRET: Joi.string().required(),
     JWT_REFRESH_EXPIRES_IN: Joi.string().required(),
     INGEST_ENABLED: Joi.boolean().default(true),
+    // Days of 1m history to backfill when a symbol has no stored candle
+    INGEST_BACKFILL_DAYS: Joi.number().integer().min(1).max(365).default(30),
     BINANCE_API_KEY: Joi.string().allow('').optional(),
     BINANCE_SECRET_KEY: Joi.string().allow('').optional(),
     WHALE_ALERT_API_KEY: Joi.string().allow('').optional(),
@@ -36,5 +46,13 @@ export default () =>
     FREE_RETENTION_DAYS: Joi.number().default(7),
     PREMIUM_RETENTION_DAYS: Joi.number().default(90),
     STOCK_API_URL: Joi.string().default('http://stock:8000'),
-    INTERNAL_API_SECRET: Joi.string().required(),
+    // Shared with the stock service: reject short or placeholder values
+    INTERNAL_API_SECRET: Joi.string()
+      .min(32)
+      .pattern(/^[^<>]*$/, 'no placeholder')
+      .required()
+      .messages({
+        'string.pattern.name':
+          'INTERNAL_API_SECRET looks like a placeholder (contains < or >)',
+      }),
   });

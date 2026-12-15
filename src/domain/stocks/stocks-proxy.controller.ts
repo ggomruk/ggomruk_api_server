@@ -11,10 +11,14 @@ export class StocksProxyController {
 
   @All('*path')
   async handle(@Req() req: Request, @Res() res: Response) {
+    const userId = (req as any).user?.userId;
+    if (!userId) {
+      res.status(401).json({ error: 'unauthorized' });
+      return;
+    }
     const targetUrl = buildTargetUrl(this.proxy.baseUrl, req.originalUrl);
     const method = req.method.toUpperCase();
     const body = BODY_METHODS.has(method) ? req.body : undefined;
-    const userId = (req as any).user?.userId;
     const { status, data, contentType, retryAfter } = await this.proxy.forward(
       method,
       targetUrl,

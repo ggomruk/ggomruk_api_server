@@ -7,11 +7,12 @@ import cookieParser from 'cookie-parser';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { AllExceptionsFilter } from './common/filters';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
 
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: ['error', 'warn', 'log', 'debug'],
     snapshot: true,
   });
@@ -23,6 +24,10 @@ async function bootstrap() {
   const corsOrigin = configService.get<string[]>('app.corsOrigin', [
     'http://localhost:3000',
   ]);
+
+  // Behind the Caddy reverse proxy: trust exactly one hop so req.ip (used by
+  // ThrottlerGuard) is the real client from X-Forwarded-For, not the proxy.
+  app.set('trust proxy', 1);
 
   // Set global prefix
   app.setGlobalPrefix(`${apiPrefix}/${apiVersion}`);

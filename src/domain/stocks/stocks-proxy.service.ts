@@ -39,7 +39,8 @@ export class StocksProxyService {
         url: targetUrl,
         headers,
         data: body,
-        timeout: 30_000,
+        // Must exceed the stock service's own 45s upstream (httpx) timeout.
+        timeout: 50_000,
         maxContentLength: 5 * 1024 * 1024,
         maxBodyLength: 5 * 1024 * 1024,
         maxRedirects: 0,
@@ -51,6 +52,11 @@ export class StocksProxyService {
       if (h['retry-after']) result.retryAfter = String(h['retry-after']);
       return result;
     } catch (err) {
+      const e = err as { code?: string; message?: string };
+      if (e?.code === 'ECONNABORTED' || e?.code === 'ETIMEDOUT' || /timeout/i.test(e?.message ?? '')) {
+        this.logger.error(`Stock service request timed out: ${e?.message}`);
+        return { status: 504, data: { error: 'stock_service_timeout' } };
+      }
       this.logger.error(
         `Stock service request failed: ${(err as Error)?.message}`,
       );

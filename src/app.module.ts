@@ -1,7 +1,7 @@
 import { Logger, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { AuthModule } from './domain/auth/auth.module';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import envValidation from './config/config.validation';
+import envValidation, { isIngestEnabled } from './config/config.validation';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import * as dotenv from 'dotenv';
@@ -84,7 +84,7 @@ const logger = new Logger('App Module');
     MarketModule,
     OnchainModule,
     StocksModule,
-    IngestModule.register(process.env.INGEST_ENABLED !== 'false'),
+    IngestModule.register(isIngestEnabled()),
   ],
   controllers: [HealthController],
   providers: [

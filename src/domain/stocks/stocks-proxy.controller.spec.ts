@@ -76,4 +76,17 @@ describe('StocksProxyController', () => {
     const { proxy } = await run({ status: 200, data: {} }, 'POST', { a: 1 });
     expect(proxy.forward.mock.calls[0][3]).toEqual({ a: 1 });
   });
+
+  it('returns 401 unauthorized without forwarding when userId is missing', async () => {
+    const proxy: any = { baseUrl: 'http://stock:8000', forward: jest.fn() };
+    const ctrl = new StocksProxyController(proxy);
+    const res = mkRes();
+    await ctrl.handle(
+      { originalUrl: '/api/v1/stocks/a', method: 'GET', user: {} } as any,
+      res,
+    );
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(res.json).toHaveBeenCalledWith({ error: 'unauthorized' });
+    expect(proxy.forward).not.toHaveBeenCalled();
+  });
 });

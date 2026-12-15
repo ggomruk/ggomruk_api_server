@@ -32,7 +32,7 @@ describe('StocksProxyService.forward', () => {
       'X-User-Id': 'u1',
     });
     expect(opts.validateStatus(500)).toBe(true);
-    expect(opts.timeout).toBe(30000);
+    expect(opts.timeout).toBe(50000);
     expect(opts.maxContentLength).toBe(5 * 1024 * 1024);
     expect(opts.url).toBe('http://stock:8000/api/x');
   });
@@ -73,15 +73,15 @@ describe('StocksProxyService.forward', () => {
     });
   });
 
-  it('maps timeout (ECONNABORTED) to 502', async () => {
+  it('maps timeout (ECONNABORTED) to 504 stock_service_timeout', async () => {
     mocked.request.mockRejectedValue(
-      Object.assign(new Error('timeout of 30000ms exceeded'), {
+      Object.assign(new Error('timeout of 50000ms exceeded'), {
         code: 'ECONNABORTED',
       }),
     );
     expect(await svc.forward('GET', 'u', 'u1')).toEqual({
-      status: 502,
-      data: { error: 'stock_service_unavailable' },
+      status: 504,
+      data: { error: 'stock_service_timeout' },
     });
   });
 
