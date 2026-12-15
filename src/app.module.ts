@@ -45,7 +45,9 @@ const logger = new Logger('App Module');
         if (env === 'prod') {
           const uri = dbConfig.uri;
           logger.debug('MongoDB URI: ' + uri.replace(/:([^:@]+)@/, ':****@'));
-          return { uri };
+          // An Atlas URI often has no database path; without dbName Mongoose
+          // would write to "test".
+          return { uri, dbName: dbConfig.dbName };
         } else {
           const hasCredentials = dbConfig.username && dbConfig.password;
           const uri = hasCredentials

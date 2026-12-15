@@ -3,10 +3,11 @@
 # Secrets/config come from deploy/.env.prod (copy deploy/.env.prod.example),
 # passed with `--env-file`. Each service lists ONLY the variables it needs in
 # its `environment:` block, so a container never sees another service's
-# secrets (stock gets no JWT/Google/Binance keys, mongodb/redis get only their
-# own). Connection strings are assembled here from the base passwords so they
-# cannot drift apart. Only `caddy` publishes ports (80/443); `api` and
-# `stock` are internal to the compose network.
+# secrets (stock gets no JWT/Google/Binance keys, redis gets only its
+# own). MongoDB is MongoDB Atlas (not a container): every service gets the same
+# MONGO_URI from .env.prod. The Redis URL is assembled here from REDIS_PASSWORD.
+# Only `caddy` publishes ports (80/443); `api` and `stock` are internal to the
+# compose network.
 #
 #   docker compose --env-file deploy/.env.prod -f deploy/docker-compose.prod.yml up -d --build
 name: stratyix
@@ -18,30 +19,6 @@ x-logging: &default-logging
     max-file: "3"
 
 services:
-  mongodb:
-    image: mongo:7.0
-    command: ["--wiredTigerCacheSizeGB", "0.25"]
-    mem_limit: 450m
-    restart: unless-stopped
-    logging: *default-logging
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:?set in .env.prod}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?set in .env.prod}
-      MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE:-stratyix}
-    healthcheck:
-      # ping needs no auth. During the very first start the entrypoint runs a
-      # temporary localhost-only server; start_period + retries cover that.
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
-      interval: 10s
-      timeout: 10s
-      retries: 6
-      start_period: 30s
-    volumes:
-      - mongodb_data:/data/db
-      - mongodb_config:/data/configdb
-    networks:
-      - stratyix_internal
-
   redis:
     image: redis:7-alpine
     # redis.conf cannot read env vars, so the password is appended here;
@@ -105,12 +82,10 @@ services:
       API_VERSION: ${API_VERSION:-v1}
       CLIENT_URL: ${CLIENT_URL:?set in .env.prod}
       CORS_ORIGIN: ${CORS_ORIGIN:?set in .env.prod}
-      DB_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongodb:27017/${MONGO_INITDB_DATABASE:-stratyix}?authSource=admin
-      DB_HOST: mongodb
-      DB_PORT: "27017"
-      DB_NAME: ${MONGO_INITDB_DATABASE:-stratyix}
-      DB_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
-      DB_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+      # In prod the API connects with DB_URI only; DB_HOST just satisfies config validation.
+      DB_URI: ${MONGO_URI:?set MONGO_URI (Atlas) in .env.prod}
+      DB_HOST: atlas
+      DB_NAME: ${MONGO_DATABASE:-stratyix}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ${REDIS_PASSWORD}
@@ -136,8 +111,6 @@ services:
       STOCK_API_URL: http://stock:8000
       INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:?set in .env.prod}
     depends_on:
-      mongodb:
-        condition: service_healthy
       redis:
         condition: service_healthy
       stock:
@@ -152,12 +125,11 @@ services:
     restart: unless-stopped
     logging: *default-logging
     # No `ports:`: only `api` (and other containers on the network) can reach it.
-    # Deliberately NOT given: JWT_*, GOOGLE_*, BINANCE_*, DB/Redis admin passwords
-    # beyond the URIs below.
+    # Deliberately NOT given: JWT_*, GOOGLE_*, BINANCE_*, Redis password beyond the URL below.
     environment:
       ENV: prod
-      MONGO_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongodb:27017/${MONGO_INITDB_DATABASE:-stratyix}?authSource=admin
-      MONGO_DATABASE: ${MONGO_INITDB_DATABASE:-stratyix}
+      MONGO_URI: ${MONGO_URI:?set MONGO_URI (Atlas) in .env.prod}
+      MONGO_DATABASE: ${MONGO_DATABASE:-stratyix}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:?set in .env.prod}
       FRED_API_KEY: ${FRED_API_KEY:-}
@@ -174,8 +146,6 @@ services:
       retries: 3
       start_period: 20s
     depends_on:
-      mongodb:
-        condition: service_healthy
       redis:
         condition: service_healthy
     networks:
@@ -189,24 +159,20 @@ services:
     logging: *default-logging
     environment:
       ENV: prod
-      MONGO_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongodb:27017/${MONGO_INITDB_DATABASE:-stratyix}?authSource=admin
-      MONGO_DATABASE: ${MONGO_INITDB_DATABASE:-stratyix}
+      MONGO_URI: ${MONGO_URI:?set MONGO_URI (Atlas) in .env.prod}
+      MONGO_DATABASE: ${MONGO_DATABASE:-stratyix}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ${REDIS_PASSWORD}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       MAX_CONCURRENT_BACKTESTS: "2"
     depends_on:
-      mongodb:
-        condition: service_healthy
       redis:
         condition: service_healthy
     networks:
       - stratyix_internal
 
 volumes:
-  mongodb_data:
-  mongodb_config:
   redis_data:
   caddy_data:
   caddy_config:
