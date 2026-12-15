@@ -5,8 +5,10 @@ import dbConfig from './db.config';
 import redisConfig from './redis.config';
 import exchangeConfig from './exchange.config';
 import onchainConfig from './onchain.config';
+import stockConfig from './stock.config';
 
 export default [appConfig, wsConfig, authConfig, dbConfig, redisConfig,
   exchangeConfig,
   onchainConfig,
+  stockConfig,
 ];

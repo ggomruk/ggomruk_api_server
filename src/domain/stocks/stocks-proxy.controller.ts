@@ -1,0 +1,26 @@
+import { All, Controller, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { StocksProxyService } from './stocks-proxy.service';
+import { buildTargetUrl } from './build-target-url';
+
+const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH']);
+
+@Controller('stocks')
+export class StocksProxyController {
+  constructor(private readonly proxy: StocksProxyService) {}
+
+  @All('*path')
+  async handle(@Req() req: Request, @Res() res: Response) {
+    const targetUrl = buildTargetUrl(this.proxy.baseUrl, req.originalUrl);
+    const method = req.method.toUpperCase();
+    const body = BODY_METHODS.has(method) ? req.body : undefined;
+    const userId = (req as any).user?.userId;
+    const { status, data } = await this.proxy.forward(
+      method,
+      targetUrl,
+      userId,
+      body,
+    );
+    res.status(status).json(data);
+  }
+}

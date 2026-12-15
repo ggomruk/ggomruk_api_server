@@ -35,4 +35,6 @@ export default () =>
     MIN_TRANSACTION_USD: Joi.number().default(500000),
     FREE_RETENTION_DAYS: Joi.number().default(7),
     PREMIUM_RETENTION_DAYS: Joi.number().default(90),
+    STOCK_API_URL: Joi.string().default('http://stock:8000'),
+    INTERNAL_API_SECRET: Joi.string().required(),
   });

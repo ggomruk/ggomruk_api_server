@@ -12,6 +12,7 @@ import { BacktestModule } from './domain/algo/backtest/backtest.module';
 import { AlertsModule } from './domain/alerts/alerts.module';
 import { MarketModule } from './domain/market/market.module';
 import { OnchainModule } from './domain/onchain/onchain.module';
+import { StocksModule } from './domain/stocks/stocks.module';
 import configuration from './config';
 import { LoggerMiddleware } from './common/middleware';
 import { APP_GUARD } from '@nestjs/core';
@@ -82,6 +83,7 @@ const logger = new Logger('App Module');
     AlertsModule,
     MarketModule,
     OnchainModule,
+    StocksModule,
     IngestModule.register(process.env.INGEST_ENABLED !== 'false'),
   ],
   controllers: [HealthController],
