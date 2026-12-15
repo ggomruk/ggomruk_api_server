@@ -10,3 +10,5 @@ README.md
 *.log
 coverage
 .nyc_output
+.env*
+deploy

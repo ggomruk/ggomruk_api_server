@@ -1,50 +1,39 @@
-# Multi-stage build for production optimization
-FROM node:18-alpine AS builder
+# Multi-stage build: compile in the builder, ship only prod deps + dist.
+# Secrets are never baked in; pass them at runtime via env_file / environment.
+FROM node:24.11.1-alpine AS builder
 
-# Set working directory
 WORKDIR /usr/src/app
 
-# Copy package files
+# Full install (devDependencies needed for `nest build`)
 COPY package*.json ./
+RUN npm ci
 
-# Install dependencies
-RUN npm ci --only=production && npm cache clean --force
-
-# Copy source code
 COPY . .
-
-# Build the application
 RUN npm run build
 
 # Production stage
-FROM node:18-alpine
+FROM node:24.11.1-alpine
 
-# Install wget for healthcheck
+# wget for healthcheck
 RUN apk add --no-cache wget
 
-# Set working directory
 WORKDIR /usr/src/app
 
-# Copy package files and install production dependencies only
 COPY package*.json ./
-RUN npm ci --only=production && npm cache clean --force
+RUN npm ci --omit=dev && npm cache clean --force
 
-# Copy built application from builder
 COPY --from=builder /usr/src/app/dist ./dist
 
-# Create non-root user for security
+# Non-root user
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001 && \
     chown -R nodejs:nodejs /usr/src/app
 
 USER nodejs
 
-# Expose the API port
 EXPOSE 3001
 
-# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://localhost:3001/api/v1/health || exit 1
 
-# Start the application
 CMD ["node", "dist/main"]

@@ -1,0 +1,71 @@
+# Production stack for a 2 GB host. All credentials come from deploy/.env.prod
+# (copy deploy/.env.prod.example). Only `api` publishes a port.
+name: stratyix
+
+services:
+  mongodb:
+    image: mongo:7.0
+    command: ["--wiredTigerCacheSizeGB", "0.25"]
+    mem_limit: 450m
+    restart: unless-stopped
+    env_file: .env.prod
+    volumes:
+      - mongodb_data:/data/db
+      - mongodb_config:/data/configdb
+    networks:
+      - stratyix_internal
+
+  redis:
+    image: redis:7-alpine
+    # redis.conf cannot read env vars, so the password is appended here;
+    # $$ defers expansion to the container shell (value comes from env_file).
+    command:
+      - sh
+      - -c
+      - exec redis-server /usr/local/etc/redis/redis.conf --requirepass "$$REDIS_PASSWORD"
+    mem_limit: 160m
+    restart: unless-stopped
+    env_file: .env.prod
+    volumes:
+      - ./redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis_data:/data
+    networks:
+      - stratyix_internal
+
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    mem_limit: 300m
+    restart: unless-stopped
+    env_file: .env.prod
+    ports:
+      - "3001:3001"
+    depends_on:
+      - mongodb
+      - redis
+    networks:
+      - stratyix_internal
+
+  analytics:
+    build:
+      context: ../../ggomruk_analytics
+    mem_limit: 450m
+    restart: unless-stopped
+    env_file: .env.prod
+    environment:
+      MAX_CONCURRENT_BACKTESTS: "2"
+    depends_on:
+      - mongodb
+      - redis
+    networks:
+      - stratyix_internal
+
+volumes:
+  mongodb_data:
+  mongodb_config:
+  redis_data:
+
+networks:
+  stratyix_internal:
+    driver: bridge

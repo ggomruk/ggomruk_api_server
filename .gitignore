@@ -23,3 +23,5 @@ yarn-error.log*
 *.swp
 *.lock
 coverage/
+# Deploy: ship the example, never the real file
+!deploy/.env.prod.example
