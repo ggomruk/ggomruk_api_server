@@ -15,6 +15,7 @@ describe('OptimizerService', () => {
 
   const mockBacktestService = {
     getBacktestById: jest.fn(),
+    getBacktestDetailedResult: jest.fn(),
   };
 
   const mockPubSubService = {
@@ -63,9 +64,14 @@ describe('OptimizerService', () => {
       interval: '1h',
       startDate: new Date().toISOString(),
       endDate: new Date().toISOString(),
-      strategies: ['RSI'],
+      strategies: [
+        {
+          id: 'rsi-1',
+          type: 'rsi',
+          parameters: [{ name: 'period', min: 10, max: 20, step: 2 }],
+        },
+      ],
       metric: 'sharpe' as const,
-      paramRanges: [{ name: 'period', min: 10, max: 20, step: 2 }],
     };
     const userId = 'user-1';
 
@@ -139,16 +145,22 @@ describe('OptimizerService', () => {
       const backtestStub = {
         _id: 'bt-1',
         backtestParams: {},
-        result: {
-          leveragedPerformance: { totalReturn: 10 },
-          performance: { winRate: 0.6 },
-        },
+        result: { resultId: 'res-1' },
       };
       mockBacktestService.getBacktestById.mockResolvedValue(backtestStub);
+      // detailed result lives in the backtestResults collection;
+      // cstrategy 1.1 is a cumulative multiple, i.e. +10%
+      mockBacktestService.getBacktestDetailedResult.mockResolvedValue({
+        result: {
+          levered_performance: { cstrategy: 1.1 },
+          performance: { win_rate: 0.6 },
+        },
+      });
 
       const result = await service.compareStrategies({ backtestIds: ['bt-1'] });
       expect(result.comparison).toHaveLength(1);
-      expect(result.comparison[0].metrics.total_return).toBe(10);
+      expect(result.comparison[0].metrics.total_return).toBeCloseTo(10);
+      expect(result.comparison[0].metrics.win_rate).toBeCloseTo(60);
     });
   });
 });

@@ -3,7 +3,7 @@ import { BacktestSchemaRepository } from './backtest.repository';
 import { BacktestDocument } from './schemas/backtest.schema';
 import { IBacktestParams } from './schemas/backtestParams.schema';
 import { BacktestException, BacktestExceptionCode } from './backtest.exception';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 import RedisMessageQueueClient from '../../redis/messageQueue/redis.mq.client';
 import { BacktestPubSubService } from '../../redis/messageQueue/backtest-pubsub.service';
 import { WebsocketGateway } from '../../websocket/websocketGateway';

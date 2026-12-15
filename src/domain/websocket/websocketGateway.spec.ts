@@ -1,4 +1,3 @@
-jest.mock('uuid', () => ({ v4: () => 'test-uuid' }));
 
 import { WebsocketGateway } from './websocketGateway';
 

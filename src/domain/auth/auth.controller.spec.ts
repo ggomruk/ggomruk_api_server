@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { LoginDTO } from './dto/login.dto';
-import { GeneralResponse } from 'src/common/dto/general-response.dto';
+import { ConfigService } from '@nestjs/config';
 
 /**
  * Unit Tests for AuthController
@@ -25,6 +25,7 @@ describe('AuthController', () => {
           provide: AuthService,
           useValue: mockAuthService,
         },
+        { provide: ConfigService, useValue: { get: jest.fn() } },
       ],
     }).compile();
 

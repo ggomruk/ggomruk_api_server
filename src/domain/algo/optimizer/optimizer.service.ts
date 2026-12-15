@@ -4,7 +4,7 @@ import { CompareStrategiesDTO } from './dto/compare-strategies.dto';
 import { WalkForwardDTO } from './dto/walk-forward.dto';
 import { BacktestService } from '../backtest/backtest.service';
 import { BacktestPubSubService } from 'src/domain/redis/messageQueue/backtest-pubsub.service';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 import { OptimizationTaskService } from './service/optimizationTask.service';
 import { OptimizationResultService } from './service/optimizationResult.service';
 import { Types } from 'mongoose';
