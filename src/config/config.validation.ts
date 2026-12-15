@@ -26,4 +26,13 @@ export default () =>
     JWT_EXPIRES_IN: Joi.string().required(),
     JWT_REFRESH_SECRET: Joi.string().required(),
     JWT_REFRESH_EXPIRES_IN: Joi.string().required(),
+    INGEST_ENABLED: Joi.boolean().default(true),
+    BINANCE_API_KEY: Joi.string().allow('').optional(),
+    BINANCE_SECRET_KEY: Joi.string().allow('').optional(),
+    WHALE_ALERT_API_KEY: Joi.string().allow('').optional(),
+    ETHERSCAN_API_KEY: Joi.string().allow('').optional(),
+    BLOCKCHAIR_API_KEY: Joi.string().allow('').optional(),
+    MIN_TRANSACTION_USD: Joi.number().default(500000),
+    FREE_RETENTION_DAYS: Joi.number().default(7),
+    PREMIUM_RETENTION_DAYS: Joi.number().default(90),
   });

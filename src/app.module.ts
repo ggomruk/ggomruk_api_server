@@ -18,6 +18,8 @@ import { APP_GUARD } from '@nestjs/core';
 import { JwtAuthGuard } from './domain/auth/guards/jwt-auth.guard';
 import { IDbConfig } from './config/db.config';
 import { IAppConfig } from './config/app.config';
+import { ScheduleModule } from '@nestjs/schedule';
+import { IngestModule } from './ingest/ingest.module';
 import { HealthController } from './common/health/health.controller';
 dotenv.config();
 
@@ -71,6 +73,7 @@ const logger = new Logger('App Module');
         limit: 100,
       },
     ]),
+    ScheduleModule.forRoot(),
     RedisModule,
     WebsocketModule,
     AuthModule,
@@ -79,6 +82,7 @@ const logger = new Logger('App Module');
     AlertsModule,
     MarketModule,
     OnchainModule,
+    IngestModule.register(process.env.INGEST_ENABLED !== 'false'),
   ],
   controllers: [HealthController],
   providers: [
