@@ -13,9 +13,12 @@ function page(start: number, n: number) {
   return Array.from({ length: n }, (_, i) => row(start + i * 60000));
 }
 
-function build(opts: { env?: any; last?: any; pages?: any[][] } = {}) {
+function build(opts: { env?: any; older?: any; stored?: number[]; pages?: any[][] } = {}) {
   const repo: any = {
-    getLastKline: jest.fn().mockResolvedValue(opts.last ?? null),
+    getLastKlineBefore: jest.fn().mockResolvedValue(opts.older ?? null),
+    streamOpenTimes: jest.fn(async function* (_s: string, from: Date) {
+      for (const t of opts.stored ?? []) if (t >= from.getTime()) yield t;
+    }),
     insertBulkData: jest.fn().mockResolvedValue(undefined),
   };
   const get = jest.fn();
@@ -47,9 +50,9 @@ describe('ApiService backfill', () => {
     expect(repo.insertBulkData).not.toHaveBeenCalled();
   });
 
-  it('resumes from the last stored candle', async () => {
-    const lastClose = Date.now() - 10 * 60000;
-    const { svc, http } = build({ last: { closeTime: new Date(lastClose) }, pages: [page(lastClose + 1, 3)] });
+  it('resumes after the newest candle older than the window (restored dump)', async () => {
+    const lastClose = Date.now() - 40 * DAY;
+    const { svc, http } = build({ older: { closeTime: new Date(lastClose) } });
     await svc.initializeData();
     const first = http.get.mock.calls[0][0] as string;
     expect(first).toContain(`startTime=${lastClose + 1}`);
@@ -66,14 +69,43 @@ describe('ApiService backfill', () => {
     expect(http.get).toHaveBeenCalledTimes(SYMBOL_LIST.length);
   });
 
-  it('reads every symbol last candle before the first fetch', async () => {
-    const { svc, repo, http } = build();
-    const order: string[] = [];
-    repo.getLastKline.mockImplementation(async () => { order.push('last'); return null; });
-    http.get.mockImplementation(() => { order.push('fetch'); return of({ status: 200, data: [] }); });
-    await svc.initializeData();
-    expect(order.slice(0, SYMBOL_LIST.length).every((o) => o === 'last')).toBe(true);
-    expect(order[SYMBOL_LIST.length]).toBe('fetch');
+  describe('findGaps', () => {
+    const MIN = 60000;
+    const now = 1_800_000_000_000 - (1_800_000_000_000 % MIN);
+    const windowStart = now - 30 * DAY;
+
+    it('finds the hole hidden behind live candles after an interrupted backfill', async () => {
+      // backfill wrote the first 100 minutes, then the process restarted; the
+      // live websocket kept writing the last 10 minutes before now.
+      const backfilled = Array.from({ length: 100 }, (_, i) => windowStart + i * MIN);
+      const live = Array.from({ length: 10 }, (_, i) => now - (10 - i) * MIN);
+      const { svc } = build({ stored: [...backfilled, ...live] });
+      const gaps = await svc.findGaps('BTCUSDT', now);
+      expect(gaps).toEqual([[windowStart + 100 * MIN, now - 10 * MIN - 1]]);
+    });
+
+    it('reports nothing when the window is contiguous up to now', async () => {
+      const all = Array.from({ length: 30 * 24 * 60 }, (_, i) => windowStart + i * MIN);
+      const { svc } = build({ stored: all });
+      expect(await svc.findGaps('BTCUSDT', now)).toEqual([]);
+    });
+
+    it('reports the whole window on an empty database', async () => {
+      const { svc } = build();
+      expect(await svc.findGaps('BTCUSDT', now)).toEqual([[windowStart, now]]);
+    });
+
+    it('finds several interior holes', async () => {
+      // anchor the scan with a candle just before t(0)
+      const t = (m: number) => now - 40 * DAY + m * MIN;
+      const stored = [0, 1, 2, 5, 6, 9].map(t);
+      const { svc } = build({ stored, older: { closeTime: new Date(t(0) - 1) } });
+      const gaps = await svc.findGaps('BTCUSDT', t(10));
+      expect(gaps).toEqual([
+        [t(3), t(5) - 1],
+        [t(7), t(9) - 1],
+      ]);
+    });
   });
 
   it('defaults to 30 days when unset', () => {

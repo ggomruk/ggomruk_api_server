@@ -7,6 +7,7 @@ import { IklineData } from '../interface/Ikline';
 import { SYMBOL_LIST } from '../constants';
 import { sleep } from 'src/utils/sleep';
 
+const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const KLINE_PAGE_LIMIT = 1000;
 const DEFAULT_BACKFILL_DAYS = 30;
@@ -35,51 +36,25 @@ export class ApiService implements OnModuleInit {
   async initializeData() {
     const interval = '1m';
     const now = Date.now();
-    const defaultStart = now - this.backfillDays * DAY_MS;
-
-    // Snapshot every symbol's last stored candle BEFORE fetching anything: the
-    // live websocket starts saving candles immediately, and on an empty
-    // database that would otherwise make later symbols look "up to date".
-    const lastCloseTimes = new Map<string, number | null>();
-    for (const symbol of SYMBOL_LIST) {
-      try {
-        const last = await this.marketDataService.getLastKline(symbol);
-        lastCloseTimes.set(
-          symbol,
-          last ? new Date(last.closeTime).getTime() : null,
-        );
-      } catch (error) {
-        this.logger.error(
-          `Failed to read last candle for ${symbol}: ${error.message}`,
-        );
-      }
-    }
 
     for (const symbol of SYMBOL_LIST) {
-      if (!lastCloseTimes.has(symbol)) continue;
-      this.logger.debug(`Checking data gap for ${symbol}`);
-
+      this.logger.debug(`Checking data gaps for ${symbol}`);
       try {
-        const lastCloseTime = lastCloseTimes.get(symbol);
-        // Resume from the end of the last stored candle, else the bounded default
-        const startTime =
-          lastCloseTime !== null ? lastCloseTime + 1 : defaultStart;
-
-        // If gap is larger than 1 minute (60000ms)
-        if (now - startTime > 60000) {
-          this.logger.log(
-            `Gap detected for ${symbol}. Fetching from ${new Date(startTime).toISOString()} to ${new Date(now).toISOString()}`,
-          );
-          const count = await this.backfillSymbol(
-            symbol,
-            interval,
-            startTime,
-            now,
-          );
-          this.logger.log(`Filled gap for ${symbol} with ${count} records`);
-        } else {
+        const gaps = await this.findGaps(symbol, now);
+        if (gaps.length === 0) {
           this.logger.log(`Data is up to date for ${symbol}`);
+          continue;
         }
+        let count = 0;
+        for (const [from, to] of gaps) {
+          this.logger.log(
+            `Gap detected for ${symbol}. Fetching from ${new Date(from).toISOString()} to ${new Date(to).toISOString()}`,
+          );
+          count += await this.backfillSymbol(symbol, interval, from, to);
+        }
+        this.logger.log(
+          `Filled ${gaps.length} gap(s) for ${symbol} with ${count} records`,
+        );
       } catch (error) {
         this.logger.error(
           `Failed to initialize data for ${symbol}: ${error.message}`,
@@ -87,6 +62,39 @@ export class ApiService implements OnModuleInit {
         continue;
       }
     }
+  }
+
+  /**
+   * Returns every missing 1m range for `symbol` up to `now` as [from, to]
+   * epoch-ms pairs. Scanning for holes, instead of resuming after the newest
+   * candle, means candles the live websocket wrote during an interrupted
+   * backfill cannot hide the hole behind them.
+   *
+   * The scan covers the last INGEST_BACKFILL_DAYS. If older candles exist
+   * (e.g. a restored dump), it starts right after the newest of them so the
+   * stretch between that dump and the window is filled too.
+   */
+  async findGaps(symbol: string, now: number): Promise<[number, number][]> {
+    const windowStart = now - this.backfillDays * DAY_MS;
+    const older = await this.marketDataService.getLastKlineBefore(
+      symbol,
+      new Date(windowStart),
+    );
+    const scanStart = older
+      ? new Date(older.closeTime).getTime() + 1
+      : windowStart;
+
+    const gaps: [number, number][] = [];
+    let expected = scanStart;
+    for await (const openTime of this.marketDataService.streamOpenTimes(
+      symbol,
+      new Date(scanStart),
+    )) {
+      if (openTime - expected >= MINUTE_MS) gaps.push([expected, openTime - 1]);
+      expected = Math.max(expected, openTime + MINUTE_MS);
+    }
+    if (now - expected > MINUTE_MS) gaps.push([expected, now]);
+    return gaps;
   }
 
   /**

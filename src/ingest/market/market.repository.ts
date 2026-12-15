@@ -74,8 +74,8 @@ export class MarketDataRepository {
         `Error inserting/updating data (${data[0].symbol}) => `,
         error,
       );
-      // Rethrow so a failed page aborts the backfill instead of leaving a gap
-      // that getLastKline-based resume would never see.
+      // Rethrow so a failed page aborts this symbol's backfill; the gap scan
+      // on the next startup finds and refills the hole.
       throw error;
     }
   }
@@ -102,5 +102,32 @@ export class MarketDataRepository {
       .findOne({ symbol })
       .sort({ openTime: -1 })
       .exec();
+  }
+
+  /** Newest candle that opened strictly before `before`, or null. */
+  async getLastKlineBefore(
+    symbol: string,
+    before: Date,
+  ): Promise<IMarket | null> {
+    return this.marketModel
+      .findOne({ symbol, openTime: { $lt: before } })
+      .sort({ openTime: -1 })
+      .exec();
+  }
+
+  /**
+   * Streams the open times (epoch ms, ascending) of every stored candle for
+   * `symbol` from `from` onwards. Uses a cursor with a projection so memory
+   * stays bounded however much history exists.
+   */
+  async *streamOpenTimes(symbol: string, from: Date): AsyncGenerator<number> {
+    const cursor = this.marketModel
+      .find({ symbol, openTime: { $gte: from } }, { openTime: 1, _id: 0 })
+      .sort({ openTime: 1 })
+      .lean()
+      .cursor({ batchSize: 1000 });
+    for await (const doc of cursor) {
+      yield new Date((doc as { openTime: Date }).openTime).getTime();
+    }
   }
 }
