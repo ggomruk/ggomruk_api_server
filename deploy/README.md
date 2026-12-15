@@ -1,11 +1,30 @@
 # Production deploy (2 GB Lightsail box)
 
-Stack: `mongodb`, `redis`, `api`, `analytics` on one Docker network
-(`stratyix_internal`). Only `api` publishes a port (3001). Container memory
-caps total about 1.36 GB (450 + 160 + 300 + 450 MB); a 2 GB swapfile covers spikes.
+Stack: `mongodb`, `redis`, `api`, `analytics`, `stock` on one Docker network
+(`stratyix_internal`). Only `api` publishes a port (3001); `stock` has no
+published port and is reached by `api` at `http://stock:8000`. Container memory
+caps total about 1.71 GB (450 + 160 + 300 + 450 + 350 MB). That leaves roughly
+300 MB of the 2 GB for the OS and dockerd, which is tight but workable because
+the caps are ceilings (idle use is far lower) and the 2 GB swapfile covers
+spikes. Re-check `free -m` after deploy.
 
-Layout assumption: `ggomruk_api_server/` and `ggomruk_analytics/` are sibling
-directories (the analytics image is built from `../../ggomruk_analytics`).
+Layout assumption: `ggomruk_api_server/`, `ggomruk_analytics/` and
+`ggomruk_stock_server/` are sibling directories (the analytics and stock images
+are built from `../../ggomruk_analytics` and `../../ggomruk_stock_server`).
+
+## Stock service env vars
+
+All live in `deploy/.env.prod` (see `.env.prod.example`):
+
+- `stock` reads: `MONGO_URI`, `MONGO_DATABASE` (shared with analytics),
+  `REDIS_URL` (`redis://:<REDIS_PASSWORD>@redis:6379/0`), `INTERNAL_API_SECRET`,
+  `FRED_API_KEY`, `EDGAR_IDENTITY`, `FINNHUB_API_KEY`, `ALPACA_API_KEY`,
+  `ALPACA_API_SECRET`, `ALPACA_API_ENDPOINT`, `ANTHROPIC_API_KEY`.
+  It refuses to start with an empty `INTERNAL_API_SECRET`.
+- `api` reads: `STOCK_API_URL=http://stock:8000` and the same
+  `INTERNAL_API_SECRET` (generate with `openssl rand -hex 32`).
+- Authenticated `GET /api/v1/stocks/<rest>` on the API proxies to the stock
+  service; if it is down the API returns 502 `stock_service_unavailable`.
 
 ## Order of operations
 

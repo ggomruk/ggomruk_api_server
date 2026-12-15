@@ -1,5 +1,6 @@
 # Production stack for a 2 GB host. All credentials come from deploy/.env.prod
-# (copy deploy/.env.prod.example). Only `api` publishes a port.
+# (copy deploy/.env.prod.example). Only `api` publishes a port; `stock` is
+# internal-only, reachable by `api` over the compose network.
 name: stratyix
 
 services:
@@ -41,6 +42,28 @@ services:
     env_file: .env.prod
     ports:
       - "3001:3001"
+    depends_on:
+      - mongodb
+      - redis
+      - stock
+    networks:
+      - stratyix_internal
+
+  stock:
+    build:
+      context: ../../ggomruk_stock_server
+    mem_limit: 350m
+    restart: unless-stopped
+    env_file: .env.prod
+    # No `ports:`: only `api` (and other containers on the network) can reach it.
+    # MONGO_URI, MONGO_DATABASE, REDIS_URL, INTERNAL_API_SECRET, FRED_API_KEY,
+    # EDGAR_IDENTITY, FINNHUB_API_KEY, ALPACA_*, ANTHROPIC_API_KEY: all in .env.prod.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     depends_on:
       - mongodb
       - redis
