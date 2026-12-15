@@ -108,4 +108,35 @@ describe('AuthService', () => {
       expect(jwtService.sign).toHaveBeenCalledTimes(2);
     });
   });
+
+  describe('refreshAccessToken', () => {
+    it('keeps the stored subscription in the refreshed payload', async () => {
+      mockJwtService.verify.mockReturnValue({
+        username: 'test',
+        sub: '123',
+        email: 'test@test.com',
+      });
+      mockUserService.findUser.mockResolvedValue({
+        ...mockUserResult,
+        subscription: 'premium',
+      });
+      await service.refreshAccessToken('rt');
+      expect(mockJwtService.sign).toHaveBeenCalledWith(
+        expect.objectContaining({ subscription: 'premium' }),
+      );
+    });
+
+    it("defaults subscription to 'free'", async () => {
+      mockJwtService.verify.mockReturnValue({
+        username: 'test',
+        sub: '123',
+        email: 'test@test.com',
+      });
+      mockUserService.findUser.mockResolvedValue({ ...mockUserResult });
+      await service.refreshAccessToken('rt');
+      expect(mockJwtService.sign).toHaveBeenCalledWith(
+        expect.objectContaining({ subscription: 'free' }),
+      );
+    });
+  });
 });

@@ -124,6 +124,7 @@ export class AuthService {
         username: payload.username,
         sub: payload.sub,
         email: payload.email,
+        subscription: user.subscription || 'free',
       };
 
       const access_token = this.jwtService.sign(newPayload);

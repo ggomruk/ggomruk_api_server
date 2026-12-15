@@ -132,7 +132,14 @@ export class WebsocketGateway
 
     // Security check: Verify the client is authenticated as this user
     const authenticatedUserId = this.authenticatedSockets.get(client.id);
-    if (authenticatedUserId && authenticatedUserId !== userId) {
+    if (!authenticatedUserId) {
+      this.logger.warn(
+        `🚨 Security: Unauthenticated client ${client.id} tried to subscribe as ${userId}`,
+      );
+      client.emit('error', { message: 'Authentication required' });
+      return;
+    }
+    if (authenticatedUserId !== userId) {
       this.logger.warn(
         `🚨 Security: Client ${client.id} authenticated as ${authenticatedUserId} tried to subscribe as ${userId}`,
       );
