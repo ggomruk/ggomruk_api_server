@@ -12,6 +12,26 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const KLINE_PAGE_LIMIT = 1000;
 const DEFAULT_BACKFILL_DAYS = 30;
 const MAX_RATE_LIMIT_RETRIES = 5;
+const DEFAULT_RETRY_AFTER_MS = 2000;
+const MAX_RETRY_AFTER_MS = 60 * 1000;
+
+/**
+ * Binance answers 418 when this IP is banned for ignoring 429s. Every further
+ * request lengthens the ban, so a 418 must stop the whole backfill.
+ */
+export class BinanceBanError extends Error {
+  constructor(readonly retryAfterSeconds: number | null) {
+    super(
+      `Binance banned this IP (418)${retryAfterSeconds ? `; retry after ${retryAfterSeconds}s` : ''}`,
+    );
+    this.name = 'BinanceBanError';
+  }
+}
+
+function retryAfterSeconds(error: any): number | null {
+  const raw = Number(error?.response?.headers?.['retry-after']);
+  return Number.isFinite(raw) && raw > 0 ? raw : null;
+}
 
 @Injectable()
 export class ApiService implements OnModuleInit {
@@ -56,6 +76,12 @@ export class ApiService implements OnModuleInit {
           `Filled ${gaps.length} gap(s) for ${symbol} with ${count} records`,
         );
       } catch (error) {
+        if (error instanceof BinanceBanError) {
+          this.logger.error(
+            `Stopping backfill for all symbols: ${error.message}. Restart the API after the ban expires.`,
+          );
+          return;
+        }
         this.logger.error(
           `Failed to initialize data for ${symbol}: ${error.message}`,
         );
@@ -157,14 +183,19 @@ export class ApiService implements OnModuleInit {
         }));
       } catch (error) {
         const status = error?.response?.status;
-        if (
-          (status === 429 || status === 418) &&
-          attempt < MAX_RATE_LIMIT_RETRIES
-        ) {
-          this.logger.warn(
-            `[${symbol}] rate limited (${status}); waiting 2 seconds`,
+        if (status === 418) {
+          throw new BinanceBanError(retryAfterSeconds(error));
+        }
+        if (status === 429 && attempt < MAX_RATE_LIMIT_RETRIES) {
+          const seconds = retryAfterSeconds(error);
+          const waitMs = Math.min(
+            seconds ? seconds * 1000 : DEFAULT_RETRY_AFTER_MS,
+            MAX_RETRY_AFTER_MS,
           );
-          await sleep(2000);
+          this.logger.warn(
+            `[${symbol}] rate limited (429); waiting ${waitMs / 1000} seconds`,
+          );
+          await sleep(waitMs);
           continue;
         }
         this.logger.error(`[${symbol}] => ${error.message}`);

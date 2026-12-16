@@ -1,5 +1,5 @@
 import { of, throwError } from 'rxjs';
-import { ApiService, KLINE_PAGE_LIMIT } from './api.service';
+import { ApiService, BinanceBanError, KLINE_PAGE_LIMIT } from './api.service';
 import { SYMBOL_LIST } from '../constants';
 
 jest.mock('src/utils/sleep', () => ({ sleep: jest.fn().mockResolvedValue(undefined) }));
@@ -121,5 +121,34 @@ describe('ApiService backfill', () => {
     expect(await svc.fetchKlinePage('BTCUSDT', '1m', 0, 1e9)).toHaveLength(2);
     http.get.mockReturnValue(throwError(() => new Error('boom')));
     await expect(svc.fetchKlinePage('BTCUSDT', '1m', 0, 1e9)).rejects.toThrow('boom');
+  });
+
+  it('waits for Retry-After on 429 (capped at 60s)', async () => {
+    const { sleep } = jest.requireMock('src/utils/sleep');
+    const { svc, http } = build();
+    http.get.mockReset();
+    sleep.mockClear();
+    http.get
+      .mockReturnValueOnce(throwError(() => Object.assign(new Error('rl'), { response: { status: 429, headers: { 'retry-after': '7' } } })))
+      .mockReturnValueOnce(throwError(() => Object.assign(new Error('rl'), { response: { status: 429, headers: { 'retry-after': '9999' } } })))
+      .mockReturnValueOnce(of({ status: 200, data: page(0, 1) }));
+    await svc.fetchKlinePage('BTCUSDT', '1m', 0, 1e9);
+    expect(sleep.mock.calls.map((c) => c[0])).toEqual([7000, 60000]);
+  });
+
+  it('does not retry a 418 IP ban', async () => {
+    const { svc, http } = build();
+    http.get.mockReset();
+    http.get.mockReturnValue(throwError(() => Object.assign(new Error('banned'), { response: { status: 418, headers: { 'retry-after': '120' } } })));
+    await expect(svc.fetchKlinePage('BTCUSDT', '1m', 0, 1e9)).rejects.toBeInstanceOf(BinanceBanError);
+    expect(http.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops the whole backfill on a 418 instead of moving to the next symbol', async () => {
+    const { svc, http } = build();
+    http.get.mockReset();
+    http.get.mockReturnValue(throwError(() => Object.assign(new Error('banned'), { response: { status: 418 } })));
+    await svc.initializeData();
+    expect(http.get).toHaveBeenCalledTimes(1);
   });
 });
