@@ -7,8 +7,8 @@ Let's Encrypt); `api` and `stock` have no published port. Caddy proxies to
 `api:3001` (WebSocket upgrades included) and the API reaches the stock service
 at `http://stock:8000`.
 
-Container memory caps total 1300 MiB (160 redis + 300 api + 450 analytics +
-350 stock + 40 caddy). With MongoDB on Atlas, about 750 MiB of the 2048 MiB is
+Container memory caps total 1324 MiB (160 redis + 300 api + 450 analytics +
+350 stock + 64 caddy). With MongoDB on Atlas, about 720 MiB of the 2048 MiB is
 left nominally for the OS and dockerd (less in practice: the kernel and the
 Lightsail agent take a share of the "2 GB"). The caps are ceilings (idle use is
 far lower, see `MEMORY.md`, whose older measurements include a local mongodb

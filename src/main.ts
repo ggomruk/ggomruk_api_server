@@ -25,9 +25,12 @@ async function bootstrap() {
     'http://localhost:3000',
   ]);
 
-  // Behind the Caddy reverse proxy: trust exactly one hop so req.ip (used by
+  // In prod the API sits behind Caddy: trust exactly one hop so req.ip (used by
   // ThrottlerGuard) is the real client from X-Forwarded-For, not the proxy.
-  app.set('trust proxy', 1);
+  // Locally there is no proxy, so X-Forwarded-For must not be trusted.
+  if (process.env.NODE_ENV === 'prod') {
+    app.set('trust proxy', 1);
+  }
 
   // Set global prefix
   app.setGlobalPrefix(`${apiPrefix}/${apiVersion}`);

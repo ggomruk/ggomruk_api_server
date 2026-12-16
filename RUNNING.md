@@ -153,7 +153,7 @@ cd client && npx tsc --noEmit -p .
   `MONGO_URI`.
 - **Vercel:** the client.
 
-Memory is the constraint: the container caps add up to 1300 MiB on a 2048 MiB
+Memory is the constraint: the container caps add up to about 1.3 GB (1324 MiB) on a 2048 MiB
 box (MongoDB runs on Atlas, not on the box), plus a 2 GB swapfile. Read the budget in [`deploy/README.md`](deploy/README.md)
 before changing any `mem_limit`.
 
