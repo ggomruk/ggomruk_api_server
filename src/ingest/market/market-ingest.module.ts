@@ -1,15 +1,22 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
-import { MarketSchema } from 'src/domain/market/schemas/market.schema';
+import {
+  Market15mSchema,
+  MarketSchema,
+} from 'src/domain/market/schemas/market.schema';
 import { BinanceWebsocketService } from './websocket/binance.service';
 import { ConfigService } from '@nestjs/config';
 import { MarketDataRepository } from './market.repository';
 import { HttpModule } from '@nestjs/axios';
 import { ApiService } from './api/api.service';
-import { IExchangeConfig, ExchangeConfigList } from 'src/config/exchange.config';
+import {
+  IExchangeConfig,
+  ExchangeConfigList,
+} from 'src/config/exchange.config';
 
 const getConfig = (exchangeName: string, configService: ConfigService) => {
-  const exchangeConfig: IExchangeConfig = configService.get<IExchangeConfig>('exchange');
+  const exchangeConfig: IExchangeConfig =
+    configService.get<IExchangeConfig>('exchange');
   if (exchangeConfig?.name === exchangeName) {
     return exchangeConfig;
   }
@@ -35,7 +42,10 @@ const serviceProviders = [
 
 @Module({
   imports: [
-    MongooseModule.forFeature([{ name: 'Market', schema: MarketSchema }]),
+    MongooseModule.forFeature([
+      { name: 'Market', schema: MarketSchema },
+      { name: 'Market15m', schema: Market15mSchema },
+    ]),
     HttpModule.registerAsync({
       useFactory: async (configService: ConfigService) => {
         const binanceConfig = getConfig('binance', configService);

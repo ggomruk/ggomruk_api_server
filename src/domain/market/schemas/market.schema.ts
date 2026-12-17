@@ -63,3 +63,6 @@ export function buildMarketSchema(
 }
 
 export const MarketSchema = buildMarketSchema('markets', marketRetentionDays());
+
+/** 15m candles, kept indefinitely; backtests at 15m and above read these. */
+export const Market15mSchema = buildMarketSchema('markets_15m');

@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { AbsMarketGateway } from './absMarketGateway';
 import { MarketDataRepository } from '../market.repository';
-import { IklineData } from '../interface/Ikline';
+import { CandleInterval, IklineData } from '../interface/Ikline';
 import { SYMBOL_LIST } from '../constants';
 import { IExchangeConfig } from 'src/config/exchange.config';
 
@@ -12,7 +12,6 @@ export class BinanceWebsocketService
 {
   protected readonly logger = new Logger(BinanceWebsocketService.name);
   subscriptionNumber: number;
-  lastKlineTime: { [key: string]: number | null } = {};
   symbols: string[];
 
   constructor(
@@ -21,10 +20,10 @@ export class BinanceWebsocketService
   ) {
     super(config);
     this.logger.log('BinanceWebsocketService Initialized');
-    this.symbols = SYMBOL_LIST.map((symbol) => {
-      this.lastKlineTime[symbol] = null;
-      return `${symbol.toLowerCase()}@kline_1m`;
-    });
+    this.symbols = SYMBOL_LIST.flatMap((symbol) => [
+      `${symbol.toLowerCase()}@kline_1m`,
+      `${symbol.toLowerCase()}@kline_15m`,
+    ]);
   }
   onModuleInit() {
     this.connect();
@@ -55,9 +54,14 @@ export class BinanceWebsocketService
       try {
         const jsonData = JSON.parse(messageString);
         if (jsonData.result !== null) {
-          if(jsonData.id === this.subscriptionNumber) {
+          if (jsonData.id === this.subscriptionNumber) {
             this.logger.log('Subscribed to Binance Websocket');
-          } else if (jsonData.e === "kline") {
+          } else if (jsonData.e === 'kline') {
+            const interval: CandleInterval =
+              jsonData.k.i === '15m' ? '15m' : '1m';
+            // Store a candle once, when it closes, so the stored values are
+            // final (open/high/low/close/volume of the whole period).
+            if (jsonData.k.x !== true) return;
             const marketData: IklineData = {
               symbol: jsonData.s,
               openTime: jsonData.k.t,
@@ -68,21 +72,17 @@ export class BinanceWebsocketService
               close: jsonData.k.c,
               volume: jsonData.k.v,
             };
-  
-            if (this.lastKlineTime[jsonData.s] !== jsonData.k.t || this.lastKlineTime == null) {
-              this.marketService
-                .insertData(marketData)
-                .then(() => {
-                  this.logger.log(`Saved kline data for ${jsonData.s} (${new Date (jsonData.k.t).toISOString()})`);
-                  this.lastKlineTime[jsonData.s] = jsonData.k.t;
-                })
-                .catch((error) => {
-                  this.logger.error('Failed to save market data =>  ', error);
-                  // TODO ERROR HANDLING
-                });
-            } else {
-              this.lastKlineTime[jsonData.s] = jsonData.k.t;
-            }
+
+            this.marketService
+              .insertData(marketData, interval)
+              .then(() => {
+                this.logger.debug(
+                  `Saved ${interval} kline for ${jsonData.s} (${new Date(jsonData.k.t).toISOString()})`,
+                );
+              })
+              .catch((error) => {
+                this.logger.error('Failed to save market data =>  ', error);
+              });
           } else {
             this.logger.warn('Unhandled message type');
             this.logger.debug(jsonData);

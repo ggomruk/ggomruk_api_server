@@ -38,11 +38,14 @@ export abstract class AbsMarketGateway {
   protected handleReconnect() {
     if (this.reconnectAttempts <= this.maxReconnectAttempts) {
       let delay = this.reconnectDelay * Math.pow(2, this.reconnectAttempts);
-      delay = delay > this.maxReconnectionDelay ? this.maxReconnectionDelay : delay;
+      delay =
+        delay > this.maxReconnectionDelay ? this.maxReconnectionDelay : delay;
 
       setTimeout(() => {
         this.reconnectAttempts++;
-        this.logger.log(`Attempting to reconnect ... Attempt ${this.reconnectAttempts}`);
+        this.logger.log(
+          `Attempting to reconnect ... Attempt ${this.reconnectAttempts}`,
+        );
         this.connect();
       }, delay);
     } else {

@@ -49,6 +49,12 @@ export default () =>
     INGEST_ENABLED: Joi.boolean().default(true),
     // Days of 1m history to backfill when a symbol has no stored candle
     INGEST_BACKFILL_DAYS: Joi.number().integer().min(1).max(365).default(30),
+    // Days of 15m history to backfill and keep filled
+    INGEST_15M_BACKFILL_DAYS: Joi.number()
+      .integer()
+      .min(1)
+      .max(1095)
+      .default(365),
     // Days 1m candles are kept (TTL). Must cover the backfill window, or the
     // TTL would delete what the backfill just wrote.
     MARKET_1M_RETENTION_DAYS: Joi.number()
