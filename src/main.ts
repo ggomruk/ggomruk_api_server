@@ -69,33 +69,37 @@ async function bootstrap() {
   // Global Exception Filter
   app.useGlobalFilters(new AllExceptionsFilter());
 
-  // Swagger API Documentation
-  const config = new DocumentBuilder()
-    .setTitle('stratyix API')
-    .setDescription('Algorithmic Trading and Backtesting API')
-    .setVersion('1.0')
-    .addTag('auth', 'Authentication endpoints')
-    .addTag('algo', 'Algorithm and Backtest endpoints')
-    .addTag('user', 'User management endpoints')
-    .addBearerAuth(
-      {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-        name: 'JWT',
-        description: 'Enter JWT token',
-        in: 'header',
-      },
-      'JWT-auth', // This name here is important for matching up with @ApiBearerAuth() in your controller!
-    )
-    .build();
+  // Swagger API docs: development only. In prod they would list every
+  // route to anyone.
+  const swaggerEnabled = process.env.NODE_ENV !== 'prod';
+  if (swaggerEnabled) {
+    const config = new DocumentBuilder()
+      .setTitle('stratyix API')
+      .setDescription('Algorithmic Trading and Backtesting API')
+      .setVersion('1.0')
+      .addTag('auth', 'Authentication endpoints')
+      .addTag('algo', 'Algorithm and Backtest endpoints')
+      .addTag('user', 'User management endpoints')
+      .addBearerAuth(
+        {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'JWT',
+          name: 'JWT',
+          description: 'Enter JWT token',
+          in: 'header',
+        },
+        'JWT-auth', // This name here is important for matching up with @ApiBearerAuth() in your controller!
+      )
+      .build();
 
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api/docs', app, document, {
-    swaggerOptions: {
-      persistAuthorization: true,
-    },
-  });
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('api/docs', app, document, {
+      swaggerOptions: {
+        persistAuthorization: true,
+      },
+    });
+  }
 
   // Enable shutdown hooks
   app.enableShutdownHooks();
@@ -107,6 +111,8 @@ async function bootstrap() {
   );
   logger.log(`📝 Environment: ${configService.get('app.env')}`);
   logger.log(`🌐 CORS enabled for: ${corsOrigin.join(', ')}`);
-  logger.log(`📚 Swagger documentation: http://localhost:${port}/api/docs`);
+  if (swaggerEnabled) {
+    logger.log(`📚 Swagger documentation: http://localhost:${port}/api/docs`);
+  }
 }
 bootstrap();
