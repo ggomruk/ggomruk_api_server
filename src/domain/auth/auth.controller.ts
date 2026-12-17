@@ -10,6 +10,7 @@ import {
   Logger,
   Res,
   Req,
+  UnauthorizedException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -109,13 +110,13 @@ export class AuthController {
 
       // Use ConfigService instead of process.env directly
       const frontendUrl =
-        this.configService.get<string>('app.frontendUrl') ||
+        this.configService.get<string>('app.clientUrl') ||
         'http://localhost:3000';
 
       // Set token in httpOnly cookie for security (better than URL)
       res.cookie('auth_token', result.access_token, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
+        secure: process.env.NODE_ENV === 'prod',
         sameSite: 'lax',
         maxAge: 15 * 60 * 1000, // 15 minutes
       });
@@ -124,7 +125,7 @@ export class AuthController {
     } catch (error) {
       this.logger.error(`Google OAuth error: ${error.message}`);
       const frontendUrl =
-        this.configService.get<string>('app.frontendUrl') ||
+        this.configService.get<string>('app.clientUrl') ||
         'http://localhost:3000';
       res.redirect(`${frontendUrl}/auth/error?message=authentication_failed`);
     }
@@ -139,17 +140,19 @@ export class AuthController {
   })
   @ApiResponse({ status: 200, description: 'Token exchanged successfully' })
   @ApiResponse({ status: 401, description: 'No auth cookie found or invalid' })
-  async exchangeToken(@Req() req, @Res() res: Response) {
+  async exchangeToken(@Req() req, @Res({ passthrough: true }) res: Response) {
     const authToken = req.cookies?.auth_token;
 
     if (!authToken) {
-      throw new Error('No authentication token found in cookies');
+      throw new UnauthorizedException(
+        'No authentication token found in cookies',
+      );
     }
 
     // Clear the cookie after reading it (one-time use)
     res.cookie('auth_token', '', {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: process.env.NODE_ENV === 'prod',
       sameSite: 'lax',
       maxAge: 0,
     });
