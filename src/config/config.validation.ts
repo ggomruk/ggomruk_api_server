@@ -8,6 +8,18 @@ export function isIngestEnabled(
   return error ? true : (value as boolean);
 }
 
+/** MARKET_1M_RETENTION_DAYS parsed for the schema's TTL index (default 30). */
+export function marketRetentionDays(
+  raw: string | undefined = process.env.MARKET_1M_RETENTION_DAYS,
+): number {
+  const { value, error } = Joi.number()
+    .integer()
+    .min(1)
+    .default(30)
+    .validate(raw);
+  return error ? 30 : (value as number);
+}
+
 export default () =>
   Joi.object({
     APP_NAME: Joi.string().default('stratyix API Server'),
@@ -37,6 +49,12 @@ export default () =>
     INGEST_ENABLED: Joi.boolean().default(true),
     // Days of 1m history to backfill when a symbol has no stored candle
     INGEST_BACKFILL_DAYS: Joi.number().integer().min(1).max(365).default(30),
+    // Days 1m candles are kept (TTL). Must cover the backfill window, or the
+    // TTL would delete what the backfill just wrote.
+    MARKET_1M_RETENTION_DAYS: Joi.number()
+      .integer()
+      .min(Joi.ref('INGEST_BACKFILL_DAYS'))
+      .default(30),
     BINANCE_API_KEY: Joi.string().allow('').optional(),
     BINANCE_SECRET_KEY: Joi.string().allow('').optional(),
     WHALE_ALERT_API_KEY: Joi.string().allow('').optional(),

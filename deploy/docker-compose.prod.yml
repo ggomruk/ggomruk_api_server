@@ -15,8 +15,8 @@ name: stratyix
 x-logging: &default-logging
   driver: json-file
   options:
-    max-size: "10m"
-    max-file: "3"
+    max-size: '10m'
+    max-file: '3'
 
 services:
   redis:
@@ -33,7 +33,11 @@ services:
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?set in .env.prod}
     healthcheck:
-      test: ["CMD-SHELL", 'redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" ping | grep -q PONG']
+      test:
+        [
+          'CMD-SHELL',
+          'redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" ping | grep -q PONG',
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -52,8 +56,8 @@ services:
     environment:
       API_DOMAIN: ${API_DOMAIN:?set in .env.prod}
     ports:
-      - "80:80"
-      - "443:443"
+      - '80:80'
+      - '443:443'
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -72,12 +76,12 @@ services:
     logging: *default-logging
     # No `ports:`: reachable only through caddy (and other compose services).
     expose:
-      - "3001"
+      - '3001'
     environment:
       NODE_OPTIONS: --max-old-space-size=200
       NODE_ENV: prod
       APP_NAME: ${APP_NAME:-stratyix API Server}
-      PORT: "3001"
+      PORT: '3001'
       API_PREFIX: ${API_PREFIX:-/api}
       API_VERSION: ${API_VERSION:-v1}
       CLIENT_URL: ${CLIENT_URL:?set in .env.prod}
@@ -87,7 +91,7 @@ services:
       DB_HOST: atlas
       DB_NAME: ${MONGO_DATABASE:-stratyix}
       REDIS_HOST: redis
-      REDIS_PORT: "6379"
+      REDIS_PORT: '6379'
       REDIS_PASSWORD: ${REDIS_PASSWORD}
       WS_URL: ${WS_URL:-ws://analytics}
       WS_PORT: ${WS_PORT:-8765}
@@ -100,6 +104,7 @@ services:
       GOOGLE_CALLBACK_URL: ${GOOGLE_CALLBACK_URL:-}
       INGEST_ENABLED: ${INGEST_ENABLED:-true}
       INGEST_BACKFILL_DAYS: ${INGEST_BACKFILL_DAYS:-30}
+      MARKET_1M_RETENTION_DAYS: ${MARKET_1M_RETENTION_DAYS:-30}
       BINANCE_API_KEY: ${BINANCE_API_KEY:-}
       BINANCE_SECRET_KEY: ${BINANCE_SECRET_KEY:-}
       WHALE_ALERT_API_KEY: ${WHALE_ALERT_API_KEY:-}
@@ -140,7 +145,13 @@ services:
       ALPACA_API_ENDPOINT: ${ALPACA_API_ENDPOINT:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')",
+        ]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -162,10 +173,10 @@ services:
       MONGO_URI: ${MONGO_URI:?set MONGO_URI (Atlas) in .env.prod}
       MONGO_DATABASE: ${MONGO_DATABASE:-stratyix}
       REDIS_HOST: redis
-      REDIS_PORT: "6379"
+      REDIS_PORT: '6379'
       REDIS_PASSWORD: ${REDIS_PASSWORD}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      MAX_CONCURRENT_BACKTESTS: "2"
+      MAX_CONCURRENT_BACKTESTS: '2'
     depends_on:
       redis:
         condition: service_healthy
