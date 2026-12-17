@@ -8,6 +8,10 @@ import { GoogleStrategy } from './strategy/google.strategy';
 import { PassportModule } from '@nestjs/passport';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { MongooseModule } from '@nestjs/mongoose';
+import { MailModule } from 'src/common/mail/mail.module';
+import { PasswordResetService } from './password-reset.service';
+import { PasswordReset, PasswordResetSchema } from './password-reset.schema';
 
 /**
  * 🔐 AuthModule - Authentication & Authorization
@@ -40,6 +44,10 @@ import { ConfigService } from '@nestjs/config';
   imports: [
     UserModule,
     PassportModule,
+    MailModule,
+    MongooseModule.forFeature([
+      { name: PasswordReset.name, schema: PasswordResetSchema },
+    ]),
     JwtModule.registerAsync({
       useFactory: async (configService: ConfigService) => ({
         secret: configService.get<string>('auth.jwtAccessSecret'),
@@ -53,7 +61,13 @@ import { ConfigService } from '@nestjs/config';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, LocalStrategy, JwtStrategy, GoogleStrategy],
+  providers: [
+    AuthService,
+    PasswordResetService,
+    LocalStrategy,
+    JwtStrategy,
+    GoogleStrategy,
+  ],
   exports: [AuthService],
 })
 export class AuthModule {}

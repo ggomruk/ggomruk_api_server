@@ -31,7 +31,11 @@ export class UserService {
 
   async findUserByEmail(email: string): Promise<User | null> {
     try {
-      return await this.userModel.findOne({ email }).exec();
+      // Exact match, ignoring case. Emails weren't lowercased at signup.
+      const escaped = email.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return await this.userModel
+        .findOne({ email: new RegExp(`^${escaped}$`, 'i') })
+        .exec();
     } catch (error) {
       this.logger.error(`Error finding user by email: ${error.message}`);
       return null;
@@ -170,5 +174,22 @@ export class UserService {
       this.logger.error(`Error validating password: ${error.message}`);
       return false;
     }
+  }
+
+  async hasLocalPassword(userId: string): Promise<boolean> {
+    const auth = await this.userAuthModel
+      .findOne({ user: userId, provider: 'local' })
+      .exec();
+    return Boolean(auth?.password);
+  }
+
+  async setLocalPassword(userId: string, password: string): Promise<void> {
+    const hashed = await bcrypt.hash(password, 10);
+    await this.userAuthModel
+      .updateOne(
+        { user: userId, provider: 'local' },
+        { $set: { password: hashed } },
+      )
+      .exec();
   }
 }

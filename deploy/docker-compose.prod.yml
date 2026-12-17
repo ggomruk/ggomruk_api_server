@@ -1,0 +1,197 @@
+# Production stack for a 2 GB host.
+#
+# Secrets/config come from deploy/.env.prod (copy deploy/.env.prod.example),
+# passed with `--env-file`. Each service lists ONLY the variables it needs in
+# its `environment:` block, so a container never sees another service's
+# secrets (stock gets no JWT/Google/Binance keys, redis gets only its
+# own). MongoDB is MongoDB Atlas (not a container): every service gets the same
+# MONGO_URI from .env.prod. The Redis URL is assembled here from REDIS_PASSWORD.
+# Only `caddy` publishes ports (80/443); `api` and `stock` are internal to the
+# compose network.
+#
+#   docker compose --env-file deploy/.env.prod -f deploy/docker-compose.prod.yml up -d --build
+name: stratyix
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
+
+services:
+  redis:
+    image: redis:7-alpine
+    # redis.conf cannot read env vars, so the password is appended here;
+    # $$ defers expansion to the container shell.
+    command:
+      - sh
+      - -c
+      - exec redis-server /usr/local/etc/redis/redis.conf --requirepass "$$REDIS_PASSWORD"
+    mem_limit: 160m
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set in .env.prod}
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" ping | grep -q PONG',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    volumes:
+      - ./redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis_data:/data
+    networks:
+      - stratyix_internal
+
+  caddy:
+    image: caddy:2-alpine
+    mem_limit: 64m
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set in .env.prod}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+    networks:
+      - stratyix_internal
+
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    mem_limit: 300m
+    restart: unless-stopped
+    logging: *default-logging
+    # No `ports:`: reachable only through caddy (and other compose services).
+    expose:
+      - '3001'
+    environment:
+      NODE_OPTIONS: --max-old-space-size=200
+      NODE_ENV: prod
+      APP_NAME: ${APP_NAME:-stratyix API Server}
+      PORT: '3001'
+      API_PREFIX: ${API_PREFIX:-/api}
+      API_VERSION: ${API_VERSION:-v1}
+      CLIENT_URL: ${CLIENT_URL:?set in .env.prod}
+      CORS_ORIGIN: ${CORS_ORIGIN:?set in .env.prod}
+      # In prod the API connects with DB_URI only; DB_HOST just satisfies config validation.
+      DB_URI: ${MONGO_URI:?set MONGO_URI (Atlas) in .env.prod}
+      DB_HOST: atlas
+      DB_NAME: ${MONGO_DATABASE:-stratyix}
+      REDIS_HOST: redis
+      REDIS_PORT: '6379'
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      WS_URL: ${WS_URL:-ws://analytics}
+      WS_PORT: ${WS_PORT:-8765}
+      JWT_SECRET: ${JWT_SECRET:?set in .env.prod}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?set in .env.prod}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_CALLBACK_URL: ${GOOGLE_CALLBACK_URL:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-Stratyix <no-reply@stratyix.com>}
+      INGEST_ENABLED: ${INGEST_ENABLED:-true}
+      INGEST_BACKFILL_DAYS: ${INGEST_BACKFILL_DAYS:-30}
+      MARKET_1M_RETENTION_DAYS: ${MARKET_1M_RETENTION_DAYS:-30}
+      INGEST_15M_BACKFILL_DAYS: ${INGEST_15M_BACKFILL_DAYS:-365}
+      BINANCE_API_KEY: ${BINANCE_API_KEY:-}
+      BINANCE_SECRET_KEY: ${BINANCE_SECRET_KEY:-}
+      WHALE_ALERT_API_KEY: ${WHALE_ALERT_API_KEY:-}
+      ETHERSCAN_API_KEY: ${ETHERSCAN_API_KEY:-}
+      BLOCKCHAIR_API_KEY: ${BLOCKCHAIR_API_KEY:-}
+      MIN_TRANSACTION_USD: ${MIN_TRANSACTION_USD:-500000}
+      FREE_RETENTION_DAYS: ${FREE_RETENTION_DAYS:-7}
+      PREMIUM_RETENTION_DAYS: ${PREMIUM_RETENTION_DAYS:-90}
+      STOCK_API_URL: http://stock:8000
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:?set in .env.prod}
+    depends_on:
+      redis:
+        condition: service_healthy
+      stock:
+        condition: service_started
+    networks:
+      - stratyix_internal
+
+  stock:
+    build:
+      context: ../../ggomruk_stock_server
+    mem_limit: 350m
+    restart: unless-stopped
+    logging: *default-logging
+    # No `ports:`: only `api` (and other containers on the network) can reach it.
+    # Deliberately NOT given: JWT_*, GOOGLE_*, BINANCE_*, Redis password beyond the URL below.
+    environment:
+      ENV: prod
+      MONGO_URI: ${MONGO_URI:?set MONGO_URI (Atlas) in .env.prod}
+      MONGO_DATABASE: ${MONGO_DATABASE:-stratyix}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:?set in .env.prod}
+      FRED_API_KEY: ${FRED_API_KEY:-}
+      EDGAR_IDENTITY: ${EDGAR_IDENTITY:-}
+      FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
+      ALPACA_API_KEY: ${ALPACA_API_KEY:-}
+      ALPACA_API_SECRET: ${ALPACA_API_SECRET:-}
+      ALPACA_API_ENDPOINT: ${ALPACA_API_ENDPOINT:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - stratyix_internal
+
+  analytics:
+    build:
+      context: ../../ggomruk_analytics
+    mem_limit: 450m
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      ENV: prod
+      MONGO_URI: ${MONGO_URI:?set MONGO_URI (Atlas) in .env.prod}
+      MONGO_DATABASE: ${MONGO_DATABASE:-stratyix}
+      REDIS_HOST: redis
+      REDIS_PORT: '6379'
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      MAX_CONCURRENT_BACKTESTS: '2'
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - stratyix_internal
+
+volumes:
+  redis_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  stratyix_internal:
+    name: stratyix_internal
+    driver: bridge

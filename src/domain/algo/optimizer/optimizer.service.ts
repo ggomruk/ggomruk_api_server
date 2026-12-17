@@ -4,7 +4,7 @@ import { CompareStrategiesDTO } from './dto/compare-strategies.dto';
 import { WalkForwardDTO } from './dto/walk-forward.dto';
 import { BacktestService } from '../backtest/backtest.service';
 import { BacktestPubSubService } from 'src/domain/redis/messageQueue/backtest-pubsub.service';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 import { OptimizationTaskService } from './service/optimizationTask.service';
 import { OptimizationResultService } from './service/optimizationResult.service';
 import { Types } from 'mongoose';
@@ -324,7 +324,8 @@ export class OptimizerService implements OnModuleInit {
       let totalScore = 0;
       metrics.forEach((metric) => {
         const value = bt.metrics[metric] || 0;
-        totalScore += value;
+        // max_drawdown is a positive loss magnitude, so a larger value is worse.
+        totalScore += metric === 'max_drawdown' ? -value : value;
       });
       return {
         ...bt,

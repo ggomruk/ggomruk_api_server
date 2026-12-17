@@ -1,3 +1,7 @@
+# Stratyix API server
+
+> **Start here:** [`RUNNING.md`](RUNNING.md) explains how all Stratyix services fit together, how to run them locally, and how to deploy to Lightsail with MongoDB Atlas.
+
 ## Requirements
 
 - MongoDB and RabbitMQ must be installed. Please refer to the official documentation for installation

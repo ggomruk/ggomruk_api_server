@@ -10,6 +10,7 @@ import {
   Logger,
   Res,
   Req,
+  UnauthorizedException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -28,6 +29,9 @@ import { GoogleAuthGuard } from './guards/google-auth.guard';
 import { Public } from './decorators/public.decorator';
 import { GeneralResponse } from 'src/common/dto/general-response.dto';
 import { ConfigService } from '@nestjs/config';
+import { Throttle } from '@nestjs/throttler';
+import { PasswordResetService } from './password-reset.service';
+import { ForgotPasswordDTO, ResetPasswordDTO } from './dto/password-reset.dto';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -37,7 +41,42 @@ export class AuthController {
   constructor(
     private authService: AuthService,
     private configService: ConfigService,
+    private passwordResetService: PasswordResetService,
   ) {}
+
+  @Public()
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ long: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Email a password reset link' })
+  @ApiResponse({
+    status: 200,
+    description: 'Same reply whether or not the email is registered',
+  })
+  async forgotPassword(@Body() dto: ForgotPasswordDTO) {
+    await this.passwordResetService.requestReset(dto.email);
+    return GeneralResponse.success(
+      null,
+      'If an account with a password uses that email, a reset link is on its way.',
+    );
+  }
+
+  @Public()
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ long: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Set a new password with a reset link token' })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid or expired link, or weak password',
+  })
+  async resetPassword(@Body() dto: ResetPasswordDTO) {
+    await this.passwordResetService.resetPassword(dto.token, dto.password);
+    return GeneralResponse.success(
+      null,
+      'Password updated. You can sign in now.',
+    );
+  }
 
   @Public()
   @Post('login')
@@ -109,13 +148,13 @@ export class AuthController {
 
       // Use ConfigService instead of process.env directly
       const frontendUrl =
-        this.configService.get<string>('app.frontendUrl') ||
+        this.configService.get<string>('app.clientUrl') ||
         'http://localhost:3000';
 
       // Set token in httpOnly cookie for security (better than URL)
       res.cookie('auth_token', result.access_token, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
+        secure: process.env.NODE_ENV === 'prod',
         sameSite: 'lax',
         maxAge: 15 * 60 * 1000, // 15 minutes
       });
@@ -124,7 +163,7 @@ export class AuthController {
     } catch (error) {
       this.logger.error(`Google OAuth error: ${error.message}`);
       const frontendUrl =
-        this.configService.get<string>('app.frontendUrl') ||
+        this.configService.get<string>('app.clientUrl') ||
         'http://localhost:3000';
       res.redirect(`${frontendUrl}/auth/error?message=authentication_failed`);
     }
@@ -139,17 +178,19 @@ export class AuthController {
   })
   @ApiResponse({ status: 200, description: 'Token exchanged successfully' })
   @ApiResponse({ status: 401, description: 'No auth cookie found or invalid' })
-  async exchangeToken(@Req() req, @Res() res: Response) {
+  async exchangeToken(@Req() req, @Res({ passthrough: true }) res: Response) {
     const authToken = req.cookies?.auth_token;
 
     if (!authToken) {
-      throw new Error('No authentication token found in cookies');
+      throw new UnauthorizedException(
+        'No authentication token found in cookies',
+      );
     }
 
     // Clear the cookie after reading it (one-time use)
     res.cookie('auth_token', '', {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: process.env.NODE_ENV === 'prod',
       sameSite: 'lax',
       maxAge: 0,
     });

@@ -71,5 +71,9 @@ WhaleTransactionSchema.index({ blockchain: 1, timestamp: -1 });
 WhaleTransactionSchema.index({ amountUsd: -1 });
 WhaleTransactionSchema.index({ direction: 1, timestamp: -1 });
 
-// TTL index for data retention (90 days for premium, handled at query level)
-// Free tier data cleanup handled by scheduled job
+// TTL index: hard retention of 90 days (premium maximum, matches the former
+// data server). Free-tier shorter retention is applied at query level.
+WhaleTransactionSchema.index(
+  { createdAt: 1 },
+  { expireAfterSeconds: 90 * 24 * 60 * 60 },
+);
