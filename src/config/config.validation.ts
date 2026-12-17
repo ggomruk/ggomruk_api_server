@@ -29,6 +29,8 @@ export default () =>
     API_VERSION: Joi.string(),
     CLIENT_URL: Joi.string().default('http://localhost:3000'),
     CORS_ORIGIN: Joi.string().default('http://localhost:3000'),
+    RESEND_API_KEY: Joi.string().allow('').optional(),
+    MAIL_FROM: Joi.string().default('Stratyix <no-reply@stratyix.com>'),
     DB_HOST: Joi.string().required(),
     DB_PORT: Joi.number().default(27017),
     DB_USERNAME: Joi.string().optional(),

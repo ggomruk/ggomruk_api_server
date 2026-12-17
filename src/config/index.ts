@@ -6,9 +6,16 @@ import redisConfig from './redis.config';
 import exchangeConfig from './exchange.config';
 import onchainConfig from './onchain.config';
 import stockConfig from './stock.config';
+import mailConfig from './mail.config';
 
-export default [appConfig, wsConfig, authConfig, dbConfig, redisConfig,
+export default [
+  appConfig,
+  wsConfig,
+  authConfig,
+  dbConfig,
+  redisConfig,
   exchangeConfig,
   onchainConfig,
   stockConfig,
+  mailConfig,
 ];

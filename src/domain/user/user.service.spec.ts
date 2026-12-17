@@ -1,3 +1,4 @@
+import * as bcrypt from 'bcryptjs';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
 import { UserService } from './user.service';
@@ -41,6 +42,8 @@ describe('UserService', () => {
   class MockUserAuthModel {
     constructor(public data: any) {}
     save = jest.fn().mockResolvedValue(this.data);
+    static findOne = jest.fn();
+    static updateOne = jest.fn();
   }
 
   beforeEach(async () => {
@@ -111,6 +114,56 @@ describe('UserService', () => {
 
       const result = await service.findUser('unknown');
       expect(result).toBeNull();
+    });
+  });
+
+  describe('password reset helpers', () => {
+    it('finds a user by email regardless of case', async () => {
+      userModel.findOne.mockReturnValue({ exec: async () => mockUser });
+      await service.findUserByEmail('Test@Example.com');
+      const q =
+        userModel.findOne.mock.calls[
+          userModel.findOne.mock.calls.length - 1
+        ][0];
+      expect(q.email).toBeInstanceOf(RegExp);
+      expect(q.email.test('test@example.com')).toBe(true);
+      expect(q.email.test('xtest@example.com')).toBe(false);
+    });
+
+    it('does not treat regex characters in an email as patterns', async () => {
+      userModel.findOne.mockReturnValue({ exec: async () => null });
+      await service.findUserByEmail('a.b+c@x.com');
+      const q =
+        userModel.findOne.mock.calls[
+          userModel.findOne.mock.calls.length - 1
+        ][0];
+      expect(q.email.test('a.b+c@x.com')).toBe(true);
+      expect(q.email.test('aXb+c@x.com')).toBe(false);
+    });
+
+    it('reports whether a user has a password', async () => {
+      MockUserAuthModel.findOne.mockReturnValue({
+        exec: async () => ({ password: 'h' }),
+      });
+      expect(await service.hasLocalPassword('u1')).toBe(true);
+      MockUserAuthModel.findOne.mockReturnValue({ exec: async () => null });
+      expect(await service.hasLocalPassword('u1')).toBe(false);
+    });
+
+    it('stores a bcrypt hash of the new password', async () => {
+      MockUserAuthModel.updateOne.mockReturnValue({
+        exec: async () => ({ matchedCount: 1 }),
+      });
+      await service.setLocalPassword('u1', 'NewPass1!');
+      const [filter, update] =
+        MockUserAuthModel.updateOne.mock.calls[
+          MockUserAuthModel.updateOne.mock.calls.length - 1
+        ];
+      expect(filter).toEqual({ user: 'u1', provider: 'local' });
+      expect(update.$set.password).not.toBe('NewPass1!');
+      expect(await bcrypt.compare('NewPass1!', update.$set.password)).toBe(
+        true,
+      );
     });
   });
 });

@@ -3,6 +3,9 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { LoginDTO } from './dto/login.dto';
 import { ConfigService } from '@nestjs/config';
+import { PasswordResetService } from './password-reset.service';
+import { ValidationPipe } from '@nestjs/common';
+import { ResetPasswordDTO } from './dto/password-reset.dto';
 
 /**
  * Unit Tests for AuthController
@@ -17,6 +20,11 @@ describe('AuthController', () => {
     login: jest.fn(),
   };
 
+  const mockResetService = {
+    requestReset: jest.fn(async () => undefined),
+    resetPassword: jest.fn(async () => undefined),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AuthController],
@@ -26,6 +34,7 @@ describe('AuthController', () => {
           useValue: mockAuthService,
         },
         { provide: ConfigService, useValue: { get: jest.fn() } },
+        { provide: PasswordResetService, useValue: mockResetService },
       ],
     }).compile();
 
@@ -71,6 +80,36 @@ describe('AuthController', () => {
       expect(authService.login).toHaveBeenCalledWith(req.user);
       expect(result.isOk).toBe(true);
       expect(result.payload).toEqual(loginResult);
+    });
+  });
+
+  describe('password reset', () => {
+    it('answers the same way whether or not the email exists', async () => {
+      const res = await controller.forgotPassword({ email: 'a@b.com' });
+      expect(mockResetService.requestReset).toHaveBeenCalledWith('a@b.com');
+      expect(res.isOk).toBe(true);
+    });
+
+    it('passes the token and new password to the service', async () => {
+      const res = await controller.resetPassword({
+        token: 'abc',
+        password: 'NewPass1!',
+      });
+      expect(mockResetService.resetPassword).toHaveBeenCalledWith(
+        'abc',
+        'NewPass1!',
+      );
+      expect(res.isOk).toBe(true);
+    });
+
+    it('applies the signup password rules to the new password', async () => {
+      const pipe = new ValidationPipe({ whitelist: true });
+      await expect(
+        pipe.transform(
+          { token: 'abc', password: 'weak' },
+          { type: 'body', metatype: ResetPasswordDTO },
+        ),
+      ).rejects.toThrow();
     });
   });
 });
